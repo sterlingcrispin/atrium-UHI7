@@ -1,0 +1,15 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+
+# See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
+ 
+# Since v4 uses transient storage, which is only available after Ethereum's cancun hard fork
+# and on Solidity versions >= 0.8.24 - we must set some config in our foundry.toml config file.
+
+solc_version = '0.8.26'
+evm_version = "cancun"
+optimizer_runs = 800
+via_ir = false
+ffi = true
