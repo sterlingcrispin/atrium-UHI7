@@ -2,19 +2,23 @@
 pragma solidity 0.8.26;
 
 import {BaseHook} from "v4-periphery/src/utils/BaseHook.sol";
-import {ERC1155} from "solmate/src/tokens/ERC1155.sol";
 
 import {Currency} from "v4-core/types/Currency.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
 import {PoolId} from "v4-core/types/PoolId.sol";
 import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
-import {SwapParams, ModifyLiquidityParams} from "v4-core/types/PoolOperation.sol";
+import {SwapParams} from "v4-core/types/PoolOperation.sol";
 
 import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
 
 import {Hooks} from "v4-core/libraries/Hooks.sol";
 
-contract PointsHook is BaseHook, ERC1155 {
+contract PointsHook is BaseHook {
+    mapping(address => mapping(bytes32 => uint256)) internal pointsBalance;
+
+    event PointsAwarded(address indexed user, bytes32 indexed poolId, uint256 amount);
+    event PointsSlashed(address indexed user, bytes32 indexed poolId, uint256 amount);
+
     constructor(IPoolManager _manager) BaseHook(_manager) {}
 
     // Set up hook permissions to return `true`
@@ -44,9 +48,8 @@ contract PointsHook is BaseHook, ERC1155 {
             });
     }
 
-    // Implement the ERC1155 `uri` function
-    function uri(uint256) public view virtual override returns (string memory) {
-        return "https://api.example.com/token/{id}";
+    function pointsOf(address user, PoolId poolId) external view returns (uint256) {
+        return pointsBalance[user][PoolId.unwrap(poolId)];
     }
 
     function _assignPoints(
@@ -55,7 +58,7 @@ contract PointsHook is BaseHook, ERC1155 {
         uint256 points
     ) internal {
         // If no hookData is passed in, no points will be assigned to anyone
-        if (hookData.length == 0) return;
+        if (points == 0 || hookData.length == 0) return;
 
         // Extract user address from hookData
         address user = abi.decode(hookData, (address));
@@ -65,8 +68,9 @@ contract PointsHook is BaseHook, ERC1155 {
         if (user == address(0)) return;
 
         // Mint points to the user
-        uint256 poolIdUint = uint256(PoolId.unwrap(poolId));
-        _mint(user, poolIdUint, points, "");
+        bytes32 poolKey = PoolId.unwrap(poolId);
+        pointsBalance[user][poolKey] += points;
+        emit PointsAwarded(user, poolKey, points);
     }
 
     function _burnPoints(
@@ -80,15 +84,16 @@ contract PointsHook is BaseHook, ERC1155 {
         address user = abi.decode(hookData, (address));
         if (user == address(0)) return;
 
-        uint256 poolIdUint = uint256(PoolId.unwrap(poolId));
-        uint256 currentPoints = balanceOf[user][poolIdUint];
+        bytes32 poolKey = PoolId.unwrap(poolId);
+        uint256 currentPoints = pointsBalance[user][poolKey];
         if (currentPoints == 0) return;
 
         // Clamp burn to the user's current balance to avoid underflow.
         uint256 burnAmount = points > currentPoints ? currentPoints : points;
         if (burnAmount == 0) return;
 
-        _burn(user, poolIdUint, burnAmount);
+        pointsBalance[user][poolKey] = currentPoints - burnAmount;
+        emit PointsSlashed(user, poolKey, burnAmount);
     }
 
     function _afterSwap(
