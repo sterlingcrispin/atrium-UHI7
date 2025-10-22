@@ -79,9 +79,11 @@ contract PointsHook is BaseHook, ERC1155 {
         // If this is not an ETH-TOKEN pool with this hook attached, ignore
         if (!key.currency0.isAddressZero()) return (this.afterSwap.selector, 0);
 
-        // We only mint points if user is buying TOKEN with ETH
-        if (!swapParams.zeroForOne) return (this.afterSwap.selector, 0);
+        // Track ETH flow direction: negative => user paid ETH, positive => user received ETH.
+        int128 amount0Delta = delta.amount0();
 
+        // We only mint points if user is buying TOKEN with ETH
+        if (swapParams.zeroForOne) {
         // Mint points equal to 20% of the amount of ETH they spent
         // Since it's a zeroForOne swap:
         // if amountSpecified < 0:
